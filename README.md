@@ -1,26 +1,23 @@
 # Amigo
 
-Learn Spanish from your own iMessage conversations using spaced repetition.
+Learn conversational Mexican Spanish through personalized training sprints.
 
-Amigo scans your messages, extracts common phrases you actually use, and teaches them back to you in Spanish. The system adapts to your learning pace using a proven spaced repetition algorithm.
+Amigo creates time-boxed training sessions focused on specific real-world situations you're preparing for - ordering at a restaurant, meeting someone's parents, traveling in Mexico. The system uses spaced repetition to adapt to your learning pace.
 
 ## Features
 
-- **Privacy-first**: All message filtering happens locally before any API calls
-- **Smart extraction**: Identifies learnable phrases from your real conversations
+- **Personalized sprints**: Training focused on your specific situations
+- **Cards + Conversations**: Drill vocabulary and practice realistic dialogue
 - **Spaced repetition**: SM-2 algorithm adapts to your memory patterns
 - **Audio pronunciation**: ElevenLabs generates native Mexican Spanish audio
-- **iMessage notifications**: Get reminded when cards are due
-- **Mobile-friendly**: Swipe-based review on your phone
-- **Continuous learning**: Automatically finds new phrases as you master existing ones
+- **Mobile-friendly**: Swipe-based review and chat-style conversation practice
+- **Claude-powered**: Interactive scenario practice with real-time conversation
 
 ## Requirements
 
-- macOS (for iMessage access)
 - Bun runtime
-- Claude API key
+- Claude API key (for interactive scenarios)
 - ElevenLabs API key (optional, for audio)
-- Full Disk Access (for reading iMessage database)
 
 ## Quick Start
 
@@ -31,51 +28,73 @@ cd amigo
 bun install
 
 # Set up API keys
-export ANTHROPIC_API_KEY=sk-ant-...
-export ELEVENLABS_API_KEY=...  # optional
+bun run packages/cli/src/index.ts config set claudeApiKey sk-ant-...
+bun run packages/cli/src/index.ts config set elevenLabsApiKey ...  # optional
 
-# Configure your phone number
-bun run packages/cli/src/index.ts config set phoneNumber +15551234567
+# Start the server
+bun run packages/cli/src/index.ts server &
 
-# Run initial scan
-bun run packages/cli/src/index.ts scan --days 30
+# Start the web app
+bun run dev:web
 
-# Start reviewing
-bun run packages/cli/src/index.ts review
+# Create your first sprint (see Skills section below)
 ```
 
 ## CLI Commands
 
-### Status & Cards
+### Status & Review
 
 ```bash
-amigo status              # Show learning status, streak, and due cards
-amigo cards               # List all cards
-amigo cards --due         # List only due cards
-amigo cards --status learning  # Filter by status
-amigo review              # Review due cards in terminal
+amigo status              # Show learning status, streak, and due items
+amigo review              # Get review URL to open on your phone
 ```
 
-### Scanning
+### Sprint Management
 
 ```bash
-amigo scan                # Scan messages for new phrases
-amigo scan --days 14      # Scan last 14 days
-amigo scan --expand       # Run expansion scan (prioritizes frequent phrases)
-amigo scans               # View scan history
+amigo sprint create "Name" --duration 7   # Create a 7-day sprint
+amigo sprint list [--active|--completed]  # List sprints
+amigo sprint show <id>                    # Show sprint details
+amigo sprint complete <id>                # Mark sprint complete
 ```
 
-### Daemon (Background Service)
+### Card Management
 
 ```bash
-amigo daemon status       # Check if daemon is running
-amigo daemon install      # Install to run at login
-amigo daemon start        # Start daemon
-amigo daemon stop         # Stop daemon
-amigo daemon restart      # Restart daemon
-amigo daemon logs         # View logs
-amigo daemon logs -f      # Follow logs
-amigo daemon uninstall    # Remove daemon
+amigo cards list [--due|--status <s>|--sprint <id>]  # List cards
+echo '[...]' | amigo cards add [--sprint <id>]       # Add cards from JSON
+```
+
+### Conversation Management
+
+```bash
+amigo convo list [--due|--sprint <id>]    # List conversations
+amigo convo show <id>                      # Show conversation details
+
+# Add conversations from JSON (use heredoc for complex JSON)
+cat << 'EOF' | amigo convo add --sprint <id>
+[{
+  "name": "Ordering drinks",
+  "context": "At the counter",
+  "turns": [
+    { "speaker": "them", "prompt": "Hola! Que le doy?" },
+    { "speaker": "you", "prompt": "Order a drink", "expectedResponse": "Un agua fresca, por favor" }
+  ]
+}]
+EOF
+```
+
+### Interactive Practice
+
+```bash
+amigo scenario "ordering at a taqueria"     # Start interactive practice
+amigo scenario "meeting parents" --sprint <id>  # Use sprint vocabulary
+```
+
+### Server
+
+```bash
+amigo server [-p <port>]  # Start API server (default port 3000)
 ```
 
 ### Configuration
@@ -85,64 +104,69 @@ amigo config show         # View all settings
 amigo config set KEY VAL  # Set a value
 ```
 
-### Testing
-
-```bash
-amigo test:notify         # Send test notification
-amigo test:message        # Preview notification message
-```
-
 ## Configuration Options
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| `phoneNumber` | Your phone for notifications | - |
-| `contactMode` | `all`, `whitelist`, or `blacklist` | `all` |
-| `contactList` | Contacts to include/exclude | `[]` |
-| `blockedKeywords` | Keywords to filter out | `[]` |
+| `claudeApiKey` | Claude API key (for scenarios) | - |
+| `elevenLabsApiKey` | ElevenLabs API key (for audio) | - |
+| `serverPort` | API server port | `3000` |
 | `newCardsPerDay` | Max new cards per day | `10` |
 | `reviewsPerSession` | Cards per review session | `10` |
-| `expansionThreshold` | Trigger expansion below this | `20` |
-| `minNotificationGap` | Minutes between notifications | `60` |
-| `quietHoursStart` | Don't notify after (e.g., "22:00") | - |
-| `quietHoursEnd` | Don't notify before (e.g., "08:00") | - |
+
+## Skills (Claude Code Integration)
+
+The primary way to create content is through the **amigo skill** in Claude Code. Ask Claude to help you learn Spanish for any situation:
+
+- "Train me to order at Los Mangos" (with menu link)
+- "Help me practice meeting my girlfriend's parents"
+- "I'm traveling to Mexico City next week"
+
+Claude will:
+1. Understand your specific situation
+2. Create a sprint with appropriate duration
+3. Generate production cards (what you say) and comprehension cards (what you'll hear)
+4. Generate conversation challenges for realistic practice
+5. Add everything to your sprint
+
+See `~/.claude/skills/amigo.md` for the full skill implementation.
 
 ## Project Structure
 
 ```
 packages/
   shared/   # Types, database, SR algorithm
-  daemon/   # Background service (iMessage reader, scheduler, API server)
-  web/      # React review app (mobile-friendly)
+  daemon/   # API server, scheduler, audio generation
+  web/      # React review app (cards + conversations)
   cli/      # Command-line interface
 ```
 
 ## How It Works
 
-1. **Scan**: Daemon reads your iMessage history (locally, read-only)
-2. **Filter**: Sensitive content blocked before any API calls
-3. **Extract**: Claude identifies learnable phrases
-4. **Translate**: Phrases converted to Mexican Spanish casual register
-5. **Audio**: ElevenLabs generates native pronunciation
-6. **Schedule**: Spaced repetition algorithm schedules reviews
-7. **Notify**: iMessage sends review links to your phone
-8. **Review**: Swipe-based mobile web app for quick reviews
-9. **Expand**: System continuously finds new phrases as you progress
+1. **Create Sprint**: Define a situation you're preparing for
+2. **Generate Content**: Claude creates cards and conversations
+3. **Review Cards**: Swipe-based mobile interface for vocabulary
+4. **Practice Conversations**: Chat-style dialogue with expected responses
+5. **Spaced Repetition**: Algorithm schedules reviews based on performance
+6. **Interactive Scenarios**: Real-time Claude conversation practice
 
-## Privacy
+## Card Types
 
-Your privacy is paramount:
+- **Production**: You produce Spanish (shown English, answer in Spanish)
+- **Comprehension**: You understand Spanish (shown Spanish, answer in English)
 
-- All filtering happens locally before any API calls
-- Only extracted phrases are sent to Claude (no names, context, or metadata)
-- Your raw messages never leave your Mac
-- iMessage database is read-only (never modified)
-- All data stored locally in `~/.amigo/`
+## Conversation Format
+
+Conversations are multi-turn dialogues:
+- **"them" turns**: What the other person says (in Spanish)
+- **"you" turns**: Prompt in English, you respond in Spanish
+
+Reviewed as a single unit - complete the whole conversation, then grade overall.
 
 ## Development
 
 ```bash
-# Start daemon in dev mode
+# Start API server in dev mode
 bun run dev
 
 # Start web app
@@ -151,17 +175,17 @@ bun run dev:web
 # Build all packages
 bun run build
 
-# Run tests
-bun run test
+# Run both server and web (background the server)
+bun run packages/cli/src/index.ts server &
+bun run dev:web
 ```
 
 ## Data Storage
 
 All data is stored in `~/.amigo/`:
 
-- `amigo.db` - SQLite database (cards, config, activity)
+- `amigo.db` - SQLite database (cards, conversations, sprints, sessions, config)
 - `audio/` - Generated audio files
-- `logs/` - Daemon logs
 
 ## License
 
