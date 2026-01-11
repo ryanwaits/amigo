@@ -1,0 +1,31 @@
+{
+  "name": "create-amigo",
+  "version": "0.1.0",
+  "description": "Setup wizard for Amigo - Learn Spanish from your iMessage conversations",
+  "type": "module",
+  "bin": {
+    "create-amigo": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "bun build src/index.ts --outdir dist --target node",
+    "dev": "bun run src/index.ts"
+  },
+  "dependencies": {
+    "prompts": "^2.4.2",
+    "ora": "^8.0.1",
+    "chalk": "^5.3.0"
+  },
+  "devDependencies": {
+    "@types/prompts": "^2.4.9",
+    "typescript": "^5.0.0"
+  },
+  "keywords": [
+    "spanish",
+    "learning",
+    "imessage",
+    "flashcards",
+    "spaced-repetition"
+  ],
+  "author": "",
+  "license": "MIT"
+}

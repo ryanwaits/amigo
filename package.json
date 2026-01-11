@@ -1,0 +1,19 @@
+{
+  "name": "amigo",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun run --filter './packages/daemon' dev",
+    "dev:web": "bun run --filter './packages/web' dev",
+    "dev:daemon": "bun run --filter './packages/daemon' dev",
+    "build": "bun run --filter './packages/*' build",
+    "test": "bun test",
+    "lint": "eslint packages/*/src/**/*.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.3.0"
+  }
+}

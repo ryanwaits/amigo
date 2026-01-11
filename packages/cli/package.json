@@ -1,0 +1,23 @@
+{
+  "name": "@amigo/cli",
+  "version": "0.1.0",
+  "private": true,
+  "bin": {
+    "amigo": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "bun run src/index.ts",
+    "build": "bun build ./src/index.ts --outdir ./dist --target bun",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@amigo/shared": "workspace:*",
+    "chalk": "^5.3.0",
+    "commander": "^12.0.0",
+    "ora": "^8.0.0",
+    "prompts": "^2.4.0"
+  },
+  "devDependencies": {
+    "@types/prompts": "^2.4.0"
+  }
+}

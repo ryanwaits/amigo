@@ -1,0 +1,17 @@
+{
+  "name": "@amigo/daemon",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "bun run --watch src/index.ts",
+    "build": "bun build ./src/index.ts --outdir ./dist --target bun",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@amigo/shared": "workspace:*",
+    "@anthropic-ai/sdk": "^0.32.0",
+    "elevenlabs": "^1.0.0",
+    "hono": "^4.0.0"
+  }
+}
