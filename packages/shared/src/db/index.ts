@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { join } from "path";
-import type { Card, Config, CardStatus, CardType } from "../types";
+import type { Card, Config, CardStatus, CardType, Conversation, ConversationTurn, ConversationWithTurns, Speaker } from "../types";
 import { randomUUID } from "crypto";
 
 // Default config values
@@ -91,6 +91,38 @@ export class AmigoDatabase {
       );
     `);
 
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS conversations (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        context TEXT,
+        sprint_id TEXT,
+        interval INTEGER NOT NULL DEFAULT 0,
+        ease_factor REAL NOT NULL DEFAULT 2.5,
+        due_date INTEGER NOT NULL,
+        repetitions INTEGER NOT NULL DEFAULT 0,
+        last_review INTEGER,
+        status TEXT NOT NULL DEFAULT 'learning' CHECK (status IN ('learning', 'reviewing', 'mastered', 'retired')),
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (sprint_id) REFERENCES sprints(id)
+      );
+    `);
+
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS conversation_turns (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL,
+        turn_order INTEGER NOT NULL,
+        speaker TEXT NOT NULL CHECK (speaker IN ('them', 'you')),
+        prompt TEXT NOT NULL,
+        expected_response TEXT,
+        expected_response_alt TEXT,
+        hint TEXT,
+        audio_path TEXT,
+        FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+      );
+    `);
+
     // Create indexes
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_cards_due ON cards(due_date, status)`);
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_cards_status ON cards(status)`);
@@ -100,6 +132,9 @@ export class AmigoDatabase {
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_daily_activity_date ON daily_activity(date)`);
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_sessions_created ON sessions(created_at)`);
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_sessions_completed ON sessions(completed_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_conversations_due ON conversations(due_date, status)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_conversations_sprint ON conversations(sprint_id)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_conversation_turns_convo ON conversation_turns(conversation_id)`);
   }
 
   close() {
@@ -702,6 +737,215 @@ export class AmigoDatabase {
       token: row.token ?? undefined,
     };
   }
+
+  // ============ Conversations ============
+
+  createConversation(convo: Omit<Conversation, "id">): Conversation {
+    const id = randomUUID();
+    const stmt = this.db.prepare(`
+      INSERT INTO conversations (
+        id, name, context, sprint_id,
+        interval, ease_factor, due_date, repetitions, last_review, status,
+        created_at
+      ) VALUES (
+        $id, $name, $context, $sprintId,
+        $interval, $easeFactor, $dueDate, $repetitions, $lastReview, $status,
+        $createdAt
+      )
+    `);
+
+    stmt.run({
+      $id: id,
+      $name: convo.name,
+      $context: convo.context ?? null,
+      $sprintId: convo.sprintId ?? null,
+      $interval: convo.interval,
+      $easeFactor: convo.easeFactor,
+      $dueDate: convo.dueDate.getTime(),
+      $repetitions: convo.repetitions,
+      $lastReview: convo.lastReview?.getTime() ?? null,
+      $status: convo.status,
+      $createdAt: convo.createdAt.getTime(),
+    });
+
+    return { ...convo, id };
+  }
+
+  getConversation(id: string): Conversation | null {
+    const stmt = this.db.prepare("SELECT * FROM conversations WHERE id = $id");
+    const row = stmt.get({ $id: id }) as ConversationRow | null;
+    return row ? this.rowToConversation(row) : null;
+  }
+
+  getConversationWithTurns(id: string): ConversationWithTurns | null {
+    const convo = this.getConversation(id);
+    if (!convo) return null;
+
+    const turns = this.getConversationTurns(id);
+    return { ...convo, turns };
+  }
+
+  getAllConversations(): Conversation[] {
+    const stmt = this.db.prepare("SELECT * FROM conversations ORDER BY due_date");
+    const rows = stmt.all() as ConversationRow[];
+    return rows.map((row) => this.rowToConversation(row));
+  }
+
+  getDueConversations(limit?: number): ConversationWithTurns[] {
+    const now = Date.now();
+    let query = `
+      SELECT * FROM conversations
+      WHERE due_date <= $now AND status != 'retired'
+      ORDER BY due_date
+    `;
+    if (limit) query += ` LIMIT ${limit}`;
+
+    const stmt = this.db.prepare(query);
+    const rows = stmt.all({ $now: now }) as ConversationRow[];
+
+    return rows.map((row) => {
+      const convo = this.rowToConversation(row);
+      const turns = this.getConversationTurns(convo.id);
+      return { ...convo, turns };
+    });
+  }
+
+  getConversationsBySprint(sprintId: string): Conversation[] {
+    const stmt = this.db.prepare(
+      "SELECT * FROM conversations WHERE sprint_id = $sprintId ORDER BY due_date"
+    );
+    const rows = stmt.all({ $sprintId: sprintId }) as ConversationRow[];
+    return rows.map((row) => this.rowToConversation(row));
+  }
+
+  updateConversation(id: string, updates: Partial<Omit<Conversation, "id">>): Conversation | null {
+    const convo = this.getConversation(id);
+    if (!convo) return null;
+
+    const updated = { ...convo, ...updates };
+    const stmt = this.db.prepare(`
+      UPDATE conversations SET
+        name = $name, context = $context, sprint_id = $sprintId,
+        interval = $interval, ease_factor = $easeFactor, due_date = $dueDate,
+        repetitions = $repetitions, last_review = $lastReview, status = $status,
+        created_at = $createdAt
+      WHERE id = $id
+    `);
+
+    stmt.run({
+      $id: id,
+      $name: updated.name,
+      $context: updated.context ?? null,
+      $sprintId: updated.sprintId ?? null,
+      $interval: updated.interval,
+      $easeFactor: updated.easeFactor,
+      $dueDate: updated.dueDate.getTime(),
+      $repetitions: updated.repetitions,
+      $lastReview: updated.lastReview?.getTime() ?? null,
+      $status: updated.status,
+      $createdAt: updated.createdAt.getTime(),
+    });
+
+    return updated;
+  }
+
+  deleteConversation(id: string): boolean {
+    // Turns are deleted automatically via ON DELETE CASCADE
+    const stmt = this.db.prepare("DELETE FROM conversations WHERE id = $id");
+    const result = stmt.run({ $id: id });
+    return result.changes > 0;
+  }
+
+  countConversationsByStatus(): Record<CardStatus, number> {
+    const stmt = this.db.prepare(
+      "SELECT status, COUNT(*) as count FROM conversations GROUP BY status"
+    );
+    const rows = stmt.all() as { status: CardStatus; count: number }[];
+
+    const counts: Record<CardStatus, number> = {
+      learning: 0,
+      reviewing: 0,
+      mastered: 0,
+      retired: 0,
+    };
+    for (const row of rows) {
+      counts[row.status] = row.count;
+    }
+    return counts;
+  }
+
+  private rowToConversation(row: ConversationRow): Conversation {
+    return {
+      id: row.id,
+      name: row.name,
+      context: row.context ?? undefined,
+      sprintId: row.sprint_id ?? undefined,
+      interval: row.interval,
+      easeFactor: row.ease_factor,
+      dueDate: new Date(row.due_date),
+      repetitions: row.repetitions,
+      lastReview: row.last_review ? new Date(row.last_review) : undefined,
+      status: row.status as CardStatus,
+      createdAt: new Date(row.created_at),
+    };
+  }
+
+  // ============ Conversation Turns ============
+
+  createConversationTurn(turn: Omit<ConversationTurn, "id">): ConversationTurn {
+    const id = randomUUID();
+    const stmt = this.db.prepare(`
+      INSERT INTO conversation_turns (
+        id, conversation_id, turn_order, speaker, prompt,
+        expected_response, expected_response_alt, hint, audio_path
+      ) VALUES (
+        $id, $conversationId, $turnOrder, $speaker, $prompt,
+        $expectedResponse, $expectedResponseAlt, $hint, $audioPath
+      )
+    `);
+
+    stmt.run({
+      $id: id,
+      $conversationId: turn.conversationId,
+      $turnOrder: turn.turnOrder,
+      $speaker: turn.speaker,
+      $prompt: turn.prompt,
+      $expectedResponse: turn.expectedResponse ?? null,
+      $expectedResponseAlt: turn.expectedResponseAlt ?? null,
+      $hint: turn.hint ?? null,
+      $audioPath: turn.audioPath ?? null,
+    });
+
+    return { ...turn, id };
+  }
+
+  getConversationTurns(conversationId: string): ConversationTurn[] {
+    const stmt = this.db.prepare(
+      "SELECT * FROM conversation_turns WHERE conversation_id = $conversationId ORDER BY turn_order"
+    );
+    const rows = stmt.all({ $conversationId: conversationId }) as ConversationTurnRow[];
+    return rows.map((row) => this.rowToConversationTurn(row));
+  }
+
+  deleteConversationTurns(conversationId: string): number {
+    const stmt = this.db.prepare("DELETE FROM conversation_turns WHERE conversation_id = $conversationId");
+    const result = stmt.run({ $conversationId: conversationId });
+    return result.changes;
+  }
+
+  private rowToConversationTurn(row: ConversationTurnRow): ConversationTurn {
+    return {
+      id: row.id,
+      conversationId: row.conversation_id,
+      turnOrder: row.turn_order,
+      speaker: row.speaker as Speaker,
+      prompt: row.prompt,
+      expectedResponse: row.expected_response ?? undefined,
+      expectedResponseAlt: row.expected_response_alt ?? undefined,
+      hint: row.hint ?? undefined,
+      audioPath: row.audio_path ?? undefined,
+    };
+  }
 }
 
 // Row types for SQLite
@@ -749,6 +993,32 @@ interface SessionRow {
   created_at: number;
   completed_at: number | null;
   token: string | null;
+}
+
+interface ConversationRow {
+  id: string;
+  name: string;
+  context: string | null;
+  sprint_id: string | null;
+  interval: number;
+  ease_factor: number;
+  due_date: number;
+  repetitions: number;
+  last_review: number | null;
+  status: string;
+  created_at: number;
+}
+
+interface ConversationTurnRow {
+  id: string;
+  conversation_id: string;
+  turn_order: number;
+  speaker: string;
+  prompt: string;
+  expected_response: string | null;
+  expected_response_alt: string | null;
+  hint: string | null;
+  audio_path: string | null;
 }
 
 export interface DailyActivity {

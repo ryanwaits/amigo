@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Review } from "./pages/Review";
+import { ConversationReview } from "./pages/ConversationReview";
 
 function Home() {
   return (
@@ -25,6 +26,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/review/:token" element={<Review />} />
+        <Route path="/review/conversation/:token" element={<ConversationReview />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

@@ -11,15 +11,14 @@ Spanish learning through personalized training sprints. Claude skill generates s
 - Server: Hono
 - AI: Claude API (@anthropic-ai/sdk)
 - TTS: ElevenLabs API
-- Notifications: AppleScript → iMessage
 
 ## Project Structure
 
 ```
 packages/
   shared/   - Types, SR algorithm, DB
-  daemon/   - API server, scheduler, audio, notifications
-  web/      - React review app (swipe cards)
+  daemon/   - API server, scheduler, audio
+  web/      - React review app (cards + conversations)
   cli/      - CLI commands
 ```
 
@@ -36,11 +35,21 @@ amigo sprint complete <id>
 amigo cards list [--due|--status <s>|--sprint <id>]
 echo '[{"english":"...", "spanish":"..."}]' | amigo cards add [--sprint <id>]
 
+# Conversation management
+amigo convo list [--due|--sprint <id>]
+cat << 'EOF' | amigo convo add [--sprint <id>]
+[{"name": "...", "turns": [...]}]
+EOF
+amigo convo show <id>
+
 # Review & Server
 amigo status
 amigo review
 amigo server [-p <port>]
-amigo notify [--test]
+
+# Interactive practice
+amigo scenario "ordering at Los Mangos"
+amigo scenario "context" --sprint <id>
 
 # Config
 amigo config show
@@ -62,7 +71,9 @@ Workflow:
 2. Create sprint: `amigo sprint create "Name" --duration 7`
 3. Generate 10-20 cards (production + comprehension)
 4. Add cards: `echo '[...]' | amigo cards add --sprint <id>`
-5. Confirm what was created
+5. Generate 2-4 conversation challenges
+6. Add conversations: `cat << 'EOF' | amigo convo add --sprint <id>`
+7. Confirm what was created
 
 See `~/.claude/skills/amigo.md` for full skill instructions.
 
@@ -74,6 +85,12 @@ Time-boxed (default 7 days) sets of cards focused on a specific situation. Sprin
 ### Card Types
 - **production**: User produces Spanish (shown English, answer Spanish)
 - **comprehension**: User understands Spanish (shown Spanish, answer English)
+
+### Conversation Challenges
+Multi-turn dialogue sequences where user types responses in Spanish. Reviewed as a single unit, graded overall. Web UI shows chat-style interface.
+
+### Interactive Scenarios
+Real-time conversation practice with Claude via `amigo scenario`. Not stored - just live practice with immediate feedback.
 
 ### SR Algorithm
 SM-2 spaced repetition with sprint priority boost. Sprint cards always appear before normal cards in review sessions.

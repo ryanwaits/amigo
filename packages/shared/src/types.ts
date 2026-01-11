@@ -82,6 +82,44 @@ export const ConfigSchema = z.object({
   minNotificationGap: z.number().default(60),
 });
 
+// Conversation - dialogue sequence with SR state
+export interface Conversation {
+  id: string;
+  name: string;
+  context?: string;
+  sprintId?: string;
+
+  // SR State (conversation as single reviewable unit)
+  interval: number;
+  easeFactor: number;
+  dueDate: Date;
+  repetitions: number;
+  lastReview?: Date;
+  status: CardStatus;
+
+  createdAt: Date;
+}
+
+// ConversationTurn - single turn in a conversation
+export type Speaker = "them" | "you";
+
+export interface ConversationTurn {
+  id: string;
+  conversationId: string;
+  turnOrder: number;
+  speaker: Speaker;
+  prompt: string; // What's shown (their line, or instruction for your response)
+  expectedResponse?: string; // Your expected answer (null for 'them' turns)
+  expectedResponseAlt?: string; // Alternative accepted answer
+  hint?: string;
+  audioPath?: string;
+}
+
+// Conversation with turns loaded
+export interface ConversationWithTurns extends Conversation {
+  turns: ConversationTurn[];
+}
+
 // SR types
 export interface SRState {
   interval: number;

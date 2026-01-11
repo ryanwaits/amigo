@@ -14,16 +14,14 @@ export {
   getDueCardCount,
   getNextReviewTime,
   type ReviewSession,
+  // Conversations
+  getDueConversations,
+  recordConversationGrade,
+  createConversationSession,
+  getConversationSession,
+  completeConversationSession,
+  type ConversationSession,
 } from "./scheduler";
-
-// Notifications
-export {
-  shouldSendNotification,
-  isQuietHours,
-  getNotificationConfig,
-  recordNotificationSent,
-  loadLastNotificationTime,
-} from "./scheduler/notifications";
 
 // Server
 export { app, startServer } from "./server";
@@ -34,6 +32,3 @@ export { generateAudio, generateAudioBatch, audioExists, getAudioPath } from "./
 
 // Claude integration (for translation)
 export { extractPhrases, translatePhrase, translatePhrases } from "./extraction/claude";
-
-// Notifications
-export { sendNotification, buildNotificationMessage, sendTestNotification } from "./notify";

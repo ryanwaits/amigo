@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { session } from "./routes/session";
 import { audio } from "./routes/audio";
+import { conversation } from "./routes/conversation";
 import { getStats } from "../scheduler";
 
 const app = new Hono();
@@ -43,6 +44,7 @@ app.get("/api/status", (c) => {
 // Mount routes
 app.route("/api/session", session);
 app.route("/api/audio", audio);
+app.route("/api/conversation", conversation);
 
 // 404 handler
 app.notFound((c) => {

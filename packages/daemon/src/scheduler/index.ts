@@ -2,6 +2,8 @@ import {
   type Card,
   type Grade,
   type DbSession,
+  type ConversationWithTurns,
+  type Conversation,
   getDatabase,
   calculateNextReview,
   getNextDueDate,
@@ -254,4 +256,107 @@ export function getStats(): {
     mastered: counts.mastered,
     averageEase: Math.round(avgEase * 100) / 100,
   };
+}
+
+// ============ Conversations ============
+
+export interface ConversationSession {
+  id: string;
+  conversation: ConversationWithTurns;
+  createdAt: Date;
+  completedAt?: Date;
+  token?: string;
+}
+
+// In-memory cache for conversation sessions
+const convoSessionCache = new Map<string, ConversationSession>();
+
+/**
+ * Get conversations that are due for review
+ */
+export function getDueConversations(limit?: number): ConversationWithTurns[] {
+  const db = getDatabase();
+
+  // Auto-expire old sprints
+  db.expireOldSprints();
+
+  return db.getDueConversations(limit);
+}
+
+/**
+ * Record a grade for a conversation and update its SR state
+ */
+export function recordConversationGrade(conversationId: string, grade: Grade): Conversation | null {
+  const db = getDatabase();
+  const convo = db.getConversation(conversationId);
+
+  if (!convo) {
+    console.error(`Conversation not found: ${conversationId}`);
+    return null;
+  }
+
+  // Calculate new SR state
+  const quality = gradeToQuality(grade);
+  const newState = calculateNextReview(
+    {
+      interval: convo.interval,
+      easeFactor: convo.easeFactor,
+      repetitions: convo.repetitions,
+    },
+    quality
+  );
+
+  // Calculate new due date and status
+  const newDueDate = getNextDueDate(newState.interval);
+  const newStatus = getStatusFromInterval(newState.interval);
+
+  // Update conversation
+  const updated = db.updateConversation(conversationId, {
+    interval: newState.interval,
+    easeFactor: newState.easeFactor,
+    repetitions: newState.repetitions,
+    dueDate: newDueDate,
+    lastReview: new Date(),
+    status: newStatus,
+  });
+
+  // Record for streak tracking (correct = quality >= 3)
+  db.recordReview(quality >= 3);
+
+  return updated;
+}
+
+/**
+ * Create a conversation review session
+ */
+export function createConversationSession(conversation: ConversationWithTurns, token?: string): ConversationSession {
+  const id = randomUUID();
+
+  const session: ConversationSession = {
+    id,
+    conversation,
+    createdAt: new Date(),
+    token,
+  };
+
+  // Cache in memory
+  convoSessionCache.set(id, session);
+  return session;
+}
+
+/**
+ * Get a conversation session by ID
+ */
+export function getConversationSession(sessionId: string): ConversationSession | undefined {
+  return convoSessionCache.get(sessionId);
+}
+
+/**
+ * Complete a conversation session
+ */
+export function completeConversationSession(sessionId: string): void {
+  const session = convoSessionCache.get(sessionId);
+  if (session) {
+    session.completedAt = new Date();
+  }
 }
